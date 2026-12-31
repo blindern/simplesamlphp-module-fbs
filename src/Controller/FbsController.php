@@ -68,6 +68,18 @@ class FbsController
     }
 
 
+    /**
+     * Without this, trying again would use the same account. Returns here afterwards.
+     */
+    private function logOutOfOidc(array $state): void
+    {
+        $auth = new Auth\Simple($state['authSourceId']);
+        if ($auth->isAuthenticated()) {
+            $auth->logout();
+        }
+    }
+
+
     public function google_login_error(Request $request)
     {
         $this->logger::info('FBS - Google Account error');
@@ -83,8 +95,9 @@ class FbsController
             throw new Error\NoState();
         }
 
-        $idp = IdP::getByState($state);
-        if ($idp->isAuthenticated()) {
+        if (!isset($state['core:IdP'])) {
+            $this->logOutOfOidc($state);
+        } elseif (($idp = IdP::getByState($state))->isAuthenticated()) {
             //$id  = \SimpleSAML\Auth\State::saveState($state, 'fbs:request');
             $url = Module::getModuleURL('fbs/google-login-error');
             $newState = array(
@@ -121,8 +134,9 @@ class FbsController
             throw new Error\NoState();
         }
 
-        $idp = IdP::getByState($state);
-        if ($idp->isAuthenticated()) {
+        if (!isset($state['core:IdP'])) {
+            $this->logOutOfOidc($state);
+        } elseif (($idp = IdP::getByState($state))->isAuthenticated()) {
             //$id  = \SimpleSAML\Auth\State::saveState($state, 'fbs:request');
             $url = Module::getModuleURL('fbs/vipps-login-error');
             $newState = array(
