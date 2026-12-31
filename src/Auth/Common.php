@@ -75,12 +75,18 @@ class Common {
     }
 
     /**
-     * Generate a HMAC-hash
+     * Generate headers with a HMAC signature (version 2) for a request
      */
-    public function generateHMACHash($time, $method, $uri, $post_variables)
+    private function hmacHeaders($method, $url, $body = '')
     {
-        $data = json_encode(array((string)$time, $method, $uri, (array)$post_variables), JSON_UNESCAPED_UNICODE);
-        return hash_hmac('sha256', $data, $this->hmac_key);
+        $time = time();
+        $uri = preg_replace('/^.+?\\/\\/.+?\\//', '/', $url);
+        $hash = hash_hmac('sha256', "$method\n$uri\n$time\n$body", $this->hmac_key);
+
+        return array(
+            "X-API-Time: $time",
+            "X-API-Hash: $hash",
+            'X-API-Hash-Version: 2');
     }
 
     /**
@@ -88,14 +94,10 @@ class Common {
      */
     public function apiGet($uri) {
         $uri = $this->api_url . $uri;
-        $hash_uri = preg_replace('/^.+?\\/\\/.+?\\//', '/', $uri);
-
-        $time = time();
-        $hash = $this->generateHMACHash($time, 'GET', $hash_uri, array());
 
         $opts = array(
             'http' => array(
-                'header' => "X-API-Time: $time\r\nX-API-Hash: $hash"
+                'header' => $this->hmacHeaders('GET', $uri)
             )
         );
 
@@ -144,18 +146,15 @@ class Common {
      * @throws
      */
     public function tryCredentials($username, $password): false|array {
-        $data = array(
+        $body = http_build_query(array(
             'username' => $username,
-            'password' => $password);
-        $time = time();
-        $hash = $this->generateHMACHash($time, 'POST', '/users-api/simpleauth', $data);
+            'password' => $password));
+        $url = $this->api_url . '/simpleauth';
 
-        $ch = curl_init($this->api_url . '/simpleauth');
-        curl_setopt($ch, CURLOPT_HTTPHEADER, array(
-            'X-API-Time: '.$time,
-            'X-API-Hash: '.$hash));
+        $ch = curl_init($url);
+        curl_setopt($ch, CURLOPT_HTTPHEADER, $this->hmacHeaders('POST', $url, $body));
         curl_setopt($ch, CURLOPT_POST, TRUE);
-        curl_setopt($ch, CURLOPT_POSTFIELDS, http_build_query($data));
+        curl_setopt($ch, CURLOPT_POSTFIELDS, $body);
         curl_setopt($ch, CURLOPT_RETURNTRANSFER, TRUE);
         curl_setopt($ch, CURLOPT_FORBID_REUSE, 1);
         curl_setopt($ch, CURLOPT_FRESH_CONNECT, 1);
